@@ -1,2 +1,35 @@
+# Visual Studio 本机配置与缓存
 .vs/
-**/x64/
+*.vcxproj.user
+*.suo
+*.aps
+*.VC.db
+*.VC.db-*
+*.opendb
+
+# MSBuild 输出与 C++ 模块缓存
+x64/
+x86/
+Win32/
+ARM64/
+Debug/
+Release/
+*.obj
+*.ifc
+*.pch
+*.pdb
+*.ilk
+*.tlog
+*.binlog
+
+# 点名器运行数据及 SQLite 日志
+database.db
+database.db-journal
+database.db-wal
+database.db-shm
+/randomChoser/list_table
+
+# Python 测试缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
