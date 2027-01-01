@@ -1,5 +1,6 @@
-module transparency;
+﻿module;
 #include <Windows.h>
+module transparency;
 import id;	// 注意这里会有两个窗口（抽取和图标，保险起见，不要用id的命名空间）
 import glob;
 import window;
@@ -30,7 +31,6 @@ void transparency::handleSwitchMode(_Mode m)
 		SetLayeredWindowAttributes(hChoose, 0, currentAlpha, LWA_ALPHA);
 
 		SetTimer(hChoose, chooseID::idt_transparency, glob::TRANSPARENCY_INTERVAL, nullptr);
-		SetTimer(hChoose, chooseID::idt_scroll, glob::scrollInterval, nullptr);
 		SetTimer(hChoose, chooseID::idt_wait, 1000, nullptr);
 	}
 }

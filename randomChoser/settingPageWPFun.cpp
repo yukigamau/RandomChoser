@@ -1,4 +1,4 @@
-#include <Windows.h>
+﻿#include <Windows.h>
 #include <windowsx.h>
 #include "resource.h"
 
@@ -63,6 +63,18 @@ LRESULT CALLBACK window::WindowPages::settingWP(HWND hWnd, UINT uMsg, WPARAM wPa
 
 	case WM_CTLCOLORSTATIC:
 		return wps.settingOnCtlColorStatic(wParam, lParam);
+
+	case WM_CLOSE:
+		if (!data.defaultNames.empty())
+		{
+			ShowWindow(hWnd, SW_HIDE);
+			wps.createWindow(wps.hInstance);
+			auto choose = wps.getHChoose();
+			SetWindowText(GetDlgItem(choose, chooseID::idc_stc_chooseBtn), L"点击抽取");
+			SetTimer(choose, chooseID::idt_wait, 1000, nullptr);
+			return 0;
+		}
+		return DefWindowProc(hWnd, uMsg, wParam, lParam);
 
 	case WM_DESTROY:
 		PostQuitMessage(0);

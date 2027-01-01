@@ -28,7 +28,7 @@ LRESULT backSetting()
 	HWND hCur = editList.getHWND();
 	HWND hSetting = window::wps.hSetting;
 
-	ShowWindow(hCur, SW_HIDE);
+	DestroyWindow(hCur);
 	ShowWindow(hSetting, SW_SHOW);
 
 	return 0;
@@ -50,112 +50,42 @@ inline LRESULT switchBackSetting(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 	return DefWindowProc(hWnd, uMsg, wParam, lParam);
 }
 
-wstring getInpassword()
+static LRESULT applyEdit(HWND hWnd, WPARAM wParam, bool remove)
 {
-	wchar_t buffer[257]{};
-	HWND hPassword = GetDlgItem(editList.getHWND(), idc_edit_password);
-	GetWindowText(hPassword, buffer, 257);
-	wstring inPassword{ buffer };
-	return inPassword;
-}
-
-// 获取idc_edit_list中被修改过的文本
-wstring getModifiedText()
-{
-	HWND hEdit = GetDlgItem(editList.getHWND(), idc_edit_list);
-	int length = GetWindowTextLength(hEdit);
-
-	wstring text;
-	text.resize(length + 1);
-	GetWindowText(hEdit, text.data(), length + 1);
-
-	// 去除最后的\0
-	text.pop_back();
-
-	// 把CRLF改成LF
-	text.erase(std::remove(text.begin(), text.end(), L'\r'), text.end());
-
-	return text;
-}
-
-bool checkPassword()
-{
-	// 获取输入的密码
-	wstring inPassword = getInpassword();
-
-	// 获取对应的名单的密码
-	wstring truePassword = data.getPassword(data.defaultList);
-
-	return inPassword == truePassword;
-}
-
-void replaceList(const wstring &listName, const wstring &listText, const wstring &password)
-{
-	data.saveListText(listName, listText, password);
-}
-
-LRESULT switchConfirm(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
-{
-	auto msg{ HIWORD(wParam) };
-
-	if (msg != STN_CLICKED)
-		return DefWindowProc(hWnd, uMsg, wParam, lParam);
-
-	// 处理STN_CLICKED消息
-	if (!checkPassword())
+	if (HIWORD(wParam) != BN_CLICKED) return 0;
+	auto read = [hWnd](int id) {
+		auto field = GetDlgItem(hWnd, id);
+		wstring text(GetWindowTextLength(field) + 1, 0);
+		text.resize(GetWindowText(field, text.data(), static_cast<int>(text.size())));
+		return text;
+	};
+	auto text = read(idc_edit_list);
+	if (!remove && text.find_first_not_of(L" \r\n\t") == wstring::npos)
 	{
-		MessageBox(hWnd, L"密码错误", L"密码错误", MB_OK);
+		MessageBox(hWnd, L"请至少保留一个名字。", L"名单为空", MB_ICONWARNING);
 		return 0;
 	}
-
-	switch (MessageBox(hWnd, L"确定修改吗？", L"密码一致", MB_YESNOCANCEL))
+	if (MessageBox(hWnd, remove ? L"确定删除当前名单？此操作无法撤销。" : L"确定保存修改？",
+		L"确认", MB_YESNO | MB_DEFBUTTON2) != IDYES) return 0;
+	try
 	{
-	case IDYES:
-		replaceList(data.defaultList, getModifiedText(), getInpassword());
-		return 0;
-
-	case IDNO:
-		backSetting();
-		return 0;
-
-	case IDCANCEL:
+		if (!data.updateList(text, read(idc_edit_password), remove))
+		{
+			MessageBox(hWnd, L"密码错误、名单为只读或数据已发生变化。", L"未能完成操作", MB_ICONWARNING);
+			return 0;
+		}
+	}
+	catch (...)
+	{
+		MessageBox(hWnd, L"数据库写入失败，请稍后重试。", L"点名器", MB_ICONERROR);
 		return 0;
 	}
-
-	return 0;
-}
-
-void deleteList()
-{
-	if (data.deleteList(data.defaultList))
-		reloadLists(data.lists);
+	if (data.lists.empty()) restart();
 	else
-		restart();
-}
-
-LRESULT switchDelete(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
-{
-	auto msg{ HIWORD(wParam) };
-	
-	if (msg != STN_CLICKED)
-		return DefWindowProc(hWnd, uMsg, wParam, lParam);
-
-	// 处理STN_CLICKED
-	switch (MessageBox(hWnd, L"确定删除吗？\n本次操作不可撤回。", L"警告", MB_YESNOCANCEL))
 	{
-	case IDYES:
-		deleteList();
+		reloadLists(data.lists);
 		backSetting();
-		return 0;
-
-	case IDNO:
-		backSetting();
-		return 0;
-
-	case IDCANCEL:
-		return 0;
 	}
-
 	return 0;
 }
 
@@ -169,10 +99,10 @@ LRESULT editListOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		return switchBackSetting(hWnd, uMsg, wParam, lParam);
 
 	case idc_btn_confirm:
-		return switchConfirm(hWnd, uMsg, wParam, lParam);
+		return applyEdit(hWnd, wParam, false);
 
 	case idc_btn_delete:
-		return switchDelete(hWnd, uMsg, wParam, lParam);
+		return applyEdit(hWnd, wParam, true);
 
 	default:
 		break;
@@ -310,8 +240,8 @@ LRESULT editListOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		password.id = idc_edit_password;
 		password.hFont = editList.style->hFStatic;
 		password.addWinStyle(command::WinStyle::password);
-		password.setSubclass(subclassECtrlBackspace);
 		password.create();
+		password.setSubclass(subclassECtrlBackspace);
 
 		wa.ctlLeft(pBegin.x);
 		wa.ctlNext(height);
@@ -330,9 +260,9 @@ LRESULT editListOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		list.h = height;
 		list.id = idc_edit_list;
 		list.hFont = editList.style->hFStatic;
-		list.setSubclass(subclassECtrlBackspace);
 		list.addWinStyle(WinStyle::multiLine);
 		list.create();
+		list.setSubclass(subclassECtrlBackspace);
 
 		wa.adjustMaxYAddon(height);
 		wa.ctlNext(height);
@@ -342,8 +272,7 @@ LRESULT editListOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		for (const auto &dn : data.defaultNames)
 			listText += dn + L"\r\n";
 		// 去除最后的\r\n
-		listText.pop_back();
-		listText.pop_back();
+		if (!listText.empty()) listText.resize(listText.size() - 2);
 
 		SetWindowText(list.getHWnd(), listText.c_str());
 	}

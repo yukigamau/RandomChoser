@@ -1,4 +1,4 @@
-module settingWPFun;
+ï»¿module settingWPFun;
 import <Windows.h>;
 import <windowsx.h>;
 import dataread;
@@ -23,13 +23,13 @@ LRESULT CALLBACK settingOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	switch (id)
 	{
 	case idc_btn_edit_list:
-		if (editList.hInstance)
+		if (IsWindow(editList.getHWND()))
 			ShowWindow(editList.getHWND(), SW_SHOW);
 		else
 		{
 			HINSTANCE hInstance = (HINSTANCE)GetWindowLongPtr(hWnd, GWLP_HINSTANCE);
 			editList.ini(hInstance, &wps.style);
-			editList.createWindow(L"editList", L"ÁĞ±íĞŞ¸Ä", WS_OVERLAPPEDWINDOW,
+			editList.createWindow(L"editList", L"åˆ—è¡¨ä¿®æ”¹", WS_OVERLAPPEDWINDOW,
 				CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT);
 		}
 
@@ -47,7 +47,7 @@ LRESULT CALLBACK settingOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 		{
 			HINSTANCE hInstance = (HINSTANCE)GetWindowLongPtr(hWnd, GWLP_HINSTANCE);
 			listModify.ini(hInstance, &wps.style);
-			listModify.createWindow(L"listModify", L"´´½¨Ãûµ¥", WS_OVERLAPPEDWINDOW,
+			listModify.createWindow(L"listModify", L"åˆ›å»ºåå•", WS_OVERLAPPEDWINDOW,
 				CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT);
 		}
 
@@ -63,12 +63,17 @@ LRESULT CALLBACK settingOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 			int currentIndex = ComboBox_GetCurSel(hComboBox);
 			if(currentIndex!=CB_ERR)
 			{
-				wstring title;
-				wchar_t *buff = new wchar_t[256]();
-				ComboBox_GetLBText(hComboBox, currentIndex, buff);
-				title = buff;
-				delete[]buff;
-				dataread::data.changeDefaultList(title);
+				try
+				{
+					data.changeDefaultList(data.lists.at(currentIndex));
+					EnableWindow(GetDlgItem(hWnd, idc_btn_edit_list), !data.defaultList.empty());
+					ShowWindow(GetDlgItem(hWnd, IDC_STATIC_RED), SW_HIDE);
+				}
+				catch (...)
+				{
+					reloadLists(data.lists);
+					MessageBox(hWnd, L"æ— æ³•åˆ‡æ¢åå•ï¼Œè¯·æ£€æŸ¥æ•°æ®åº“ã€‚", L"ç‚¹åå™¨", MB_ICONERROR);
+				}
 			}
 		}
 		break;
@@ -77,10 +82,10 @@ LRESULT CALLBACK settingOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 	return DefWindowProc(hWnd, uMsg, wParam, lParam);
 }
 
-// Í¬Ê±Çó×î´óµÄ¿í¶ÈºÍ¸ß¶È
+// åŒæ—¶æ±‚æœ€å¤§çš„å®½åº¦å’Œé«˜åº¦
 void maxSize(HWND hWnd, HFONT hFont, const std::vector<wstring> &texts, int *const width, int *const height)
 {
-	// ³õÊ¼»¯£¬·À³ö´í¡£
+	// åˆå§‹åŒ–ï¼Œé˜²å‡ºé”™ã€‚
 	*width = 0;
 	*height = 0;
 
@@ -106,9 +111,9 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 	constexpr auto pBegin{ POINT{10,10} };
 	WindowAdjuster wa(hWnd, style.hFStatic, style.interval, pBegin);
 
-	const wstring welcome = L"»¶Ó­Ê¹ÓÃ±¾³ÌĞò£¡µ±Ç°°æ±¾£º" + glob::VERSION + L"\n"
-		L"Èç¹ûÄúÔÚÊ¹ÓÃ±¾²úÆ·Ê±Óöµ½³ÌĞòÂ©¶´£¬Çë·¢ÓÊ¼şÖÁyvehuanghun@outlook.com" + L"\n"
-		L"±¾ÏîÄ¿¼º¾­ÔÚgithubÉÏ¿ªÔ´£ºhttps://github.com/yukigamau/RandomChoser";
+	const wstring welcome = L"æ¬¢è¿ä½¿ç”¨æœ¬ç¨‹åºï¼å½“å‰ç‰ˆæœ¬ï¼š" + glob::VERSION + L"\n"
+		L"å¦‚æœæ‚¨åœ¨ä½¿ç”¨æœ¬äº§å“æ—¶é‡åˆ°ç¨‹åºæ¼æ´ï¼Œè¯·å‘é‚®ä»¶è‡³yvehuanghun@outlook.com" + L"\n"
+		L"æœ¬é¡¹ç›®å·±ç»åœ¨githubä¸Šå¼€æºï¼šhttps://github.com/yukigamau/RandomChoser";
 	int width, height;
 	wa.getCtlSize(welcome, &width, &height);
 	HWND welcomeStatic = CreateWindow(L"STATIC", welcome.c_str(), WS_CHILD | WS_VISIBLE,
@@ -119,7 +124,7 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 
 	if (data.defaultList == L"")
 	{
-		wstring ifListOK = L"ÄúÉĞÎ´Ñ¡ÔñÒª³éÈ¡µÄÃûµ¥¡£";
+		wstring ifListOK = L"æ‚¨å°šæœªé€‰æ‹©è¦æŠ½å–çš„åå•ã€‚";
 		int width, height;
 		wa.getCtlSize(ifListOK, &width, &height);
 		HWND ifListOKStatic = CreateWindow(L"STATIC", ifListOK.c_str(), WS_CHILD | WS_VISIBLE,
@@ -131,7 +136,7 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 
 	if (data.lists.empty())
 	{
-		wstring haveNoLists = L"ÄúÉĞÎ´´´½¨Ãûµ¥¡£";
+		wstring haveNoLists = L"æ‚¨å°šæœªåˆ›å»ºåå•ã€‚";
 		int width, height;
 		wa.getCtlSize(haveNoLists, &width, &height);
 		HWND haveNolistsStatic = CreateWindow(L"STATIC", haveNoLists.c_str(), WS_CHILD | WS_VISIBLE,
@@ -142,7 +147,7 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 	}
 	else
 	{
-		wstring wsDefalutList = L"³éÈ¡Ãûµ¥£º";
+		wstring wsDefalutList = L"æŠ½å–åå•ï¼š";
 		int width, height;
 		std::tie(width, height) = wa.getCtlSize(wsDefalutList);
 		HWND hDefalutList = CreateWindow(L"STATIC", wsDefalutList.c_str(), WS_CHILD | WS_VISIBLE,
@@ -152,11 +157,11 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 		wa.ctlBeside(width);
 
 		maxSize(hWnd, style.hFStatic, data.lists, &width, &height);
-		width += 50;	// ²¹×ãÏÂÀ­¼üµÄ¿í¶È
+		width += 50;	// è¡¥è¶³ä¸‹æ‹‰é”®çš„å®½åº¦
 
 		HWND chooseListCombo = CreateWindow(L"COMBOBOX", nullptr,
 			WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST | WS_VSCROLL,
-			wa.x, wa.y, width, height, hWnd, (HMENU)idc_ccb_default_list, hInstance, nullptr);
+			wa.x, wa.y, width, height * 9, hWnd, (HMENU)idc_ccb_default_list, hInstance, nullptr);
 
 		loadLists(chooseListCombo, data.lists);
 
@@ -166,8 +171,8 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 		wa.ctlNext(height);
 	}
 
-	// Í¬ĞĞµÄ°´Å¥
-	wstring writeList = L"´´½¨Ãûµ¥";
+	// åŒè¡Œçš„æŒ‰é’®
+	wstring writeList = L"åˆ›å»ºåå•";
 	wa.getCtlSize(writeList, &width, &height);
 	width *= style.btnOuterSizeScaleH;
 	height *= style.btnOuterSizeScaleV;
@@ -177,7 +182,7 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 
 	wa.ctlBeside(width);
 
-	wstring openSourceSite = L"´ò¿ªÔ´ÂëÍøÕ¾";
+	wstring openSourceSite = L"æ‰“å¼€æºç ç½‘ç«™";
 	wa.getCtlSize(openSourceSite, &width, &height);
 	width *= style.btnOuterSizeScaleH;
 	height *= style.btnOuterSizeScaleV;
@@ -187,7 +192,7 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 
 	wa.ctlBeside(width);
 
-	wstring editList = L"ĞŞ¸Äµ±Ç°Ãûµ¥";
+	wstring editList = L"ä¿®æ”¹å½“å‰åå•";
 	wa.getCtlSize(editList, &width, &height);
 	width *= style.btnOuterSizeScaleH;
 	height *= style.btnOuterSizeScaleV;
@@ -195,8 +200,8 @@ LRESULT settingOnCreate(HWND hWnd, HINSTANCE hInstance)
 		wa.x, wa.y, width, height, hWnd, (HMENU)idc_btn_edit_list, hInstance, nullptr);
 	SendMessage(editListBtn, WM_SETFONT, (WPARAM)style.hFStatic, TRUE);
 
-	// Èç¹ûÃ»ÓĞÃûµ¥£¬ÄÇÃ´¾Í²»»áÆôÓÃ¡¾ĞŞ¸ÄÒÑÓĞÃûµ¥¡¿
-	if (data.lists.empty())
+	// å¦‚æœæ²¡æœ‰åå•ï¼Œé‚£ä¹ˆå°±ä¸ä¼šå¯ç”¨ã€ä¿®æ”¹å·²æœ‰åå•ã€‘
+	if (data.defaultList.empty())
 		EnableWindow(editListBtn, false);
 
 	wa.apply();

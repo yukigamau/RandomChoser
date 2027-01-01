@@ -1,255 +1,82 @@
 ﻿module;
-
-#include <sqlite3.h>;
-
+#include <sqlite3.h>
 export module sqlite;
-
 import std;
 
-using std::function, std::getline, std::is_same_v, std::runtime_error, std::vector;
-using std::wstring, std::wstringstream;
-
-/*
-* 命名空间名：	sqlite
-* 作用：		封装数据库操作 
-* 修改时间：	20251227
-* 修改内容：	创建
-*/
 export namespace sqlite
 {
-	class Stmt
-	{
-	public:
-		sqlite3_stmt* stmt = nullptr;
-
-	public:
-		~Stmt();
-
-	public:
-		void finalize();
-	};
-
+	// 单连接、单语句。未提交的事务在连接关闭时自动回滚。
 	class Sql
 	{
-	private:
-		sqlite3* pdb = nullptr;
-		Stmt stmt;
+		sqlite3* db = nullptr;
+		sqlite3_stmt* stmt = nullptr;
+
+		void check(int rc) const
+		{
+			if (rc != SQLITE_OK)
+				throw std::runtime_error(sqlite3_errmsg(db));
+		}
 
 	public:
-		Sql(const wstring& dir);
-		Sql(const wstring& dir, const wstring& ini);
-		~Sql();
+		explicit Sql(const std::wstring& path)
+		{
+			if (sqlite3_open16(path.c_str(), &db) != SQLITE_OK)
+			{
+				sqlite3_close(db);
+				throw std::runtime_error("Cannot open database");
+			}
+			sqlite3_busy_timeout(db, 1500);
+		}
+		Sql(const Sql&) = delete;
+		Sql& operator=(const Sql&) = delete;
+		~Sql()
+		{
+			sqlite3_finalize(stmt);
+			sqlite3_close(db);
+		}
 
-	public:
-#pragma region 查询声明
+		bool run(const wchar_t* query, std::initializer_list<std::wstring_view> args = {})
+		{
+			sqlite3_finalize(stmt);
+			stmt = nullptr;
+			check(sqlite3_prepare16_v2(db, query, -1, &stmt, nullptr));
+			int i = 0;
+			for (auto value : args)
+				check(sqlite3_bind_text16(stmt, ++i, value.empty() ? L"" : value.data(),
+					static_cast<int>(value.size() * sizeof(wchar_t)), SQLITE_TRANSIENT));
+			int rc = sqlite3_step(stmt);
+			if (rc == SQLITE_ROW)
+				return true;
+			if (rc != SQLITE_DONE)
+				check(rc);
+			return false;
+		}
 
-		// pos从0开始
+		void initialize(std::wstring_view script)
+		{
+			while (!script.empty())
+			{
+				auto pos = script.find(L';');
+				run(std::wstring(script.substr(0, pos)).c_str());
+				if (pos == script.npos) break;
+				script.remove_prefix(pos + 1);
+			}
+		}
 
-		// 这个没有下面的好，需要逐步丢弃
-		template<class T>
-		void column(T& out, int pos);
+		std::wstring value(const wchar_t* query, std::wstring_view key)
+		{
+			if (!run(query, {key})) return {};
+			auto p = static_cast<const wchar_t*>(sqlite3_column_text16(stmt, 0));
+			return p ? p : L"";
+		}
 
-		template<class T>
-		T column(int pos);
-
-#pragma endregion
-
-
-	private:
-		// 预准备sql语句
-		void doprepare(const wstring& s);
-		void exec(const wstring& s);
-		void open(const wstring& s);
-		void prepare(const wstring& s);
-		void step() const;
-
-	public:
-		void insert_replace(const wstring& table, const vector<wstring>& columns, const vector<wstring>& values);
-		// 构建select语句
-		void select(const wstring& table, const vector<wstring>& list, const wstring where = L"");
-		// 删除语句
-		void del(const wstring &table, const wstring &where);
+		std::wstring get(std::wstring_view key)
+		{
+			return value(L"SELECT data FROM list_table WHERE name=?", key);
+		}
+		void put(std::wstring_view key, std::wstring_view text)
+		{
+			run(L"INSERT OR REPLACE INTO list_table(name,data) VALUES(?,?)", {key, text});
+		}
 	};
-}
-
-sqlite::Stmt::~Stmt()
-{
-	finalize();
-}
-
-void sqlite::Stmt::finalize()
-{
-	if (stmt)
-	{
-		sqlite3_finalize(stmt);
-		stmt = nullptr;
-	}
-}
-
-sqlite::Sql::Sql(const wstring& dir)
-{
-	open(dir);
-}
-sqlite::Sql::Sql(const wstring& dir, const wstring& ini)
-{
-	open(dir);
-	exec(ini);
-}
-sqlite::Sql::~Sql()
-{
-	if (pdb)
-		sqlite3_close(pdb);
-}
-
-#pragma region 查询实现
-
-template<class T>
-void sqlite::Sql::column(T& out, int pos)
-{
-	if constexpr (is_same_v<T, bool>)
-	{
-		const wchar_t* p = static_cast<const wchar_t*>(sqlite3_column_text16(stmt.stmt, pos));
-		if (p == L"true")
-			out = true;
-		else
-			out = false;
-	}
-	else if constexpr (is_same_v<T, wstring>)
-	{
-		const wchar_t* p = static_cast<const wchar_t*>(sqlite3_column_text16(stmt.stmt, pos));
-		out = p ? p : L"";
-	}
-	else
-		throw runtime_error("未处理的查询类型");
-}
-
-template<class T>
-T sqlite::Sql::column(int pos)
-{
-	if constexpr (is_same_v<T, bool>)
-	{
-		const wchar_t* p = static_cast<const wchar_t*>(sqlite3_column_text16(stmt.stmt, pos));
-		return p == L"true";
-	}
-	else if constexpr (is_same_v<T, wstring>)
-	{
-		const wchar_t* p = static_cast<const wchar_t*>(sqlite3_column_text16(stmt.stmt, pos));
-		return p ? p : L"";
-	}
-	else
-		throw runtime_error("未处理的查询类型");
-}
-
-#pragma endregion
-
-void sqlite::Sql::doprepare(const wstring& s)
-{
-	int rc = sqlite3_prepare16_v2(pdb, s.c_str(), -1, &stmt.stmt, nullptr);
-#if _DEBUG
-	if (rc != SQLITE_OK)
-	{
-		std::string sErr = "sql错误：\n";
-		sErr += sqlite3_errmsg(pdb);
-		throw runtime_error(sErr);
-	}
-#endif
-}
-
-void sqlite::Sql::exec(const wstring& s)
-{
-	wstringstream wss(s);
-	wstring single;
-	while (getline(wss, single, L';'))
-	{
-		if (single.empty())
-			continue;
-
-		// 补回被分割的分号
-		single += L";";
-
-		doprepare(single);
-		step();
-
-		stmt.finalize();
-	}
-}
-
-void sqlite::Sql::open(const wstring& s)
-{
-	int rc = sqlite3_open16(s.c_str(), &pdb);
-	if (rc)
-		throw runtime_error("sql语法错误。");
-}
-
-void sqlite::Sql::prepare(const wstring& s)
-{
-	stmt.finalize();
-	doprepare(s);
-}
-
-void sqlite::Sql::insert_replace(const wstring& table, const vector<wstring>& columns, const vector<wstring>& values)
-{
-	// 列表名
-	wstring wsColumns;
-	for (const wstring &ws : columns)
-		wsColumns += ws + L", ";
-	// 去除最后的", "
-	wsColumns.pop_back();
-	wsColumns.pop_back();
-
-	// 值内容
-	wstring wsValue;
-	for (wstring ws : values)
-	{
-		// 去除\0
-		ws.erase(std::remove(ws.begin(), ws.end(), L'\0'), ws.end());
-
-		wsValue += std::format(L"\'{}\', ", ws);
-	}
-	// 去除最后的", "
-	wsValue.pop_back();
-	wsValue.pop_back();
-
-	wstring sql = std::format(L"INSERT OR REPLACE INTO {} ({}) VALUES ({});",
-		table, wsColumns, wsValue);
-
-	prepare(sql);
-	step();
-}
-
-// 查找table中满足where的column
-void sqlite::Sql::select(const wstring& table, const vector<wstring>& columns, const wstring where)
-{
-	wstring sql = L"SELECT ";
-
-	for (size_t i = 0; i < columns.size() - 1; i++)
-		sql += columns[i] + L", ";
-	sql += columns.back() + L" ";
-
-	sql += L"FROM ";
-	sql += table;
-
-	if (where.size())
-	{
-		sql += L" where " + where;
-	}
-
-	sql += L";";
-
-	prepare(sql);
-	step();
-}
-
-void sqlite::Sql::del(const wstring &table, const wstring &where)
-{
-	wstring sql = format(L"delete from {} where {};", table, where);
-	prepare(sql);
-	step();
-}
-
-void sqlite::Sql::step() const
-{
-	int rc = sqlite3_step(stmt.stmt);
-	if (rc != SQLITE_DONE && rc != SQLITE_ROW)
-		throw runtime_error("sql语句执行失败。");
 }

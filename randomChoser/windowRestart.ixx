@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <Windows.h>
 export module window:windowRestart;
 
@@ -7,7 +7,13 @@ export namespace window
     void restart()
     {
         wchar_t path[MAX_PATH];
-        GetModuleFileName(nullptr, path, MAX_PATH);
+        DWORD length = GetModuleFileName(nullptr, path, MAX_PATH);
+        if (!length || length >= MAX_PATH)
+        {
+            MessageBox(nullptr, L"已保存，请手动重启应用。", L"点名器", MB_ICONWARNING);
+            PostQuitMessage(0);
+            return;
+        }
 
         STARTUPINFO si = { sizeof(si) };
         PROCESS_INFORMATION pi;
@@ -25,7 +31,8 @@ export namespace window
 
         if (!ifCreateProcess)
         {
-            MessageBox(nullptr, L"重启应用失败", L"错误", MB_ICONERROR);
+            MessageBox(nullptr, L"已保存，请手动重启应用。", L"点名器", MB_ICONWARNING);
+            PostQuitMessage(0);
             return;
         }
 
@@ -33,7 +40,6 @@ export namespace window
         CloseHandle(pi.hProcess);
         CloseHandle(pi.hThread);
 
-        // 关闭当前窗口（走正常流程）
-        PostMessage(GetActiveWindow(), WM_CLOSE, 0, 0);
+        PostQuitMessage(0);
     }
 }

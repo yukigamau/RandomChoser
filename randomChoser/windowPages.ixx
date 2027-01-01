@@ -18,7 +18,7 @@ import id;
 import std;
 import transparency;
 
-using dataread::data, dataread::ifDataExists;
+using dataread::data;
 using Gdiplus::Bitmap, Gdiplus::Color, Gdiplus::Graphics, Gdiplus::SmoothingModeAntiAlias;
 using std::unique_ptr, std::wstring;
 
@@ -166,7 +166,9 @@ export namespace window
 	private:
 		SIZE iconPageSize = { 50,50 };
 		HWND hIcon = nullptr;
-		HDC hdcMem;
+		HDC hdcMem = nullptr;
+		HBITMAP iconBitmap = nullptr;
+		HGDIOBJ previousBitmap = nullptr;
 		// 用于处理窗口拖动逻辑
 		POINT ptOld{};
 		bool isDragging = false;	// 默认为不处于拖动状态
@@ -218,7 +220,7 @@ UINT window::WindowPages::getDPIScalingFactor()
 	HDC hdc = GetDC(NULL);
 	UINT dpi = GetDeviceCaps(hdc, LOGPIXELSX); // 96 DPI 为 100% 缩放
 	ReleaseDC(NULL, hdc);
-	return MulDiv(dpi, 100, 96); // 返回百分比（如 200 表示 200%）
+	return dpi;
 }
 
 LRESULT window::WindowPages::chooseOnCtlColorStatic(WPARAM wParam, LPARAM lParam)
@@ -248,7 +250,12 @@ void window::WindowPages::chooseOnDestory()
 
 	// 帮图标窗口清理资源
 	if (hdcMem)
+	{
+		SelectObject(hdcMem, previousBitmap);
+		DeleteObject(iconBitmap);
 		DeleteDC(hdcMem);
+		hdcMem = nullptr;
+	}
 
 	PostQuitMessage(0);
 }
@@ -285,21 +292,24 @@ void window::WindowPages::chooseOnPaint(HDC& hdc)
 	/* 用户区背景 */
 	// 创建画笔和画刷
 	HBRUSH hBrushBk = CreateSolidBrush(data.clientBC);
-	SelectObject(hdc, hBrushBk);
+	auto oldBrush = SelectObject(hdc, hBrushBk);
 	// 绘制底色矩形
 	Rectangle(hdc, 0, captionHeight - 1, choosePageSize.cx, choosePageSize.cy);
 	// 删除 GDI 对象
+	SelectObject(hdc, oldBrush);
 	DeleteObject(hBrushBk);
 
 	/* 标题栏 */
 	// 创建画笔和画刷
 	HPEN hPen = CreatePen(PS_SOLID, hPenWidth, data.captionBC); // 边框画笔
 	HBRUSH hBrush = CreateSolidBrush(data.captionBC);   // 背景画刷
-	SelectObject(hdc, hPen);
+	auto oldPen = SelectObject(hdc, hPen);
 	SelectObject(hdc, hBrush);
 	// 绘制标题栏矩形
 	Rectangle(hdc, 0, 0, choosePageSize.cx, captionHeight);
 	// 删除 GDI 对象
+	SelectObject(hdc, oldBrush);
+	SelectObject(hdc, oldPen);
 	DeleteObject(hBrush);
 	DeleteObject(hPen);
 }
@@ -319,6 +329,8 @@ LRESULT CALLBACK window::WindowPages::chooseWP(HWND hWnd, UINT uMsg, WPARAM wPar
 		return wps.chooseOnCtlColorStatic(wParam, lParam);
 
 	case WM_DESTROY:
+		try { data.saveHistory(); }
+		catch (...) { MessageBox(nullptr, L"无法保存抽取记录。", L"点名器", MB_ICONWARNING); }
 		wps.chooseOnDestory();
 		break;
 
@@ -360,7 +372,7 @@ void window::WindowPages::createChoosePage()
 
 		LPCWSTR lpWindowName = L"点名器";
 		hChoose = CreateWindowEx(
-			WS_EX_LAYERED | WS_EX_TOPMOST,
+			WS_EX_LAYERED | (data.ifTop ? WS_EX_TOPMOST : 0),
 			className, lpWindowName,
 			WS_POPUP,
 			(screenSize.cx - choosePageSize.cx) / 2,
@@ -374,7 +386,7 @@ void window::WindowPages::createChoosePage()
 		SetLayeredWindowAttributes(hChoose, 0, 255, LWA_ALPHA); // 设置窗口为支持透明
 
 		if (!data.ifTop)	// 置顶设置处理
-			SetWindowPos(hChoose, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+			SetWindowPos(hChoose, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 	}
 
 	ShowWindow(hChoose, SW_SHOW); // 显示窗口
@@ -383,10 +395,14 @@ void window::WindowPages::createChoosePage()
 
 void window::WindowPages::inIconPage()
 {
+	KillTimer(hChoose, chooseID::idt_wait);
 	// 加载窗口
 	if (!hIcon)
 		createIconPage();
 
+	RECT position{};
+	offset(hChoose, position, iconPageSize);
+	SetWindowPos(hIcon, nullptr, position.left, position.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 	ShowWindow(hChoose, SW_HIDE);
 	ShowWindow(hIcon, SW_SHOW);
 	iconOnPaint(hIcon);
@@ -394,6 +410,9 @@ void window::WindowPages::inIconPage()
 
 void window::WindowPages::outIconPage()
 {
+	RECT position{};
+	offset(hIcon, position, choosePageSize);
+	SetWindowPos(hChoose, nullptr, position.left, position.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 	ShowWindow(hIcon, SW_HIDE);
 	ShowWindow(hChoose, SW_SHOW);
 }
@@ -408,7 +427,7 @@ bool window::WindowPages::ifLeft(RECT& originalRect) const
 bool window::WindowPages::ifUp(RECT& originalRect) const
 {
 	// 检查窗口是否偏上
-	return (originalRect.bottom + originalRect.top) / 2 > screenSize.cy / 2;
+	return (originalRect.bottom + originalRect.top) / 2 < screenSize.cy / 2;
 }
 
 void window::WindowPages::offset(HWND& hwnd, RECT& newPosition, SIZE windowSize)
@@ -417,37 +436,10 @@ void window::WindowPages::offset(HWND& hwnd, RECT& newPosition, SIZE windowSize)
 	RECT originalRect;
 	GetWindowRect(hwnd, &originalRect);
 
-	// 2. 修改位置参数
-	// 水平
-	if (ifLeft(originalRect))
-	{
-		if (originalRect.left < 0)
-			newPosition.left = 0;
-		else
-			newPosition.left = originalRect.left;
-	}
-	else
-	{
-		if (originalRect.right > screenSize.cx)
-			newPosition.left = screenSize.cx - windowSize.cx;
-		else
-			newPosition.left = originalRect.right - windowSize.cx;
-	}
-	// 垂直
-	if (ifUp(originalRect))
-	{
-		if (originalRect.top < 0)
-			newPosition.top = 0;
-		else
-			newPosition.top = originalRect.top;
-	}
-	else
-	{
-		if (originalRect.bottom > screenSize.cy)
-			newPosition.top = screenSize.cy - windowSize.cy;
-		else
-			newPosition.top = originalRect.bottom - windowSize.cy;
-	}
+	auto x = ifLeft(originalRect) ? originalRect.left : originalRect.right - windowSize.cx;
+	auto y = ifUp(originalRect) ? originalRect.top : originalRect.bottom - windowSize.cy;
+	newPosition.left = (std::clamp)(x, 0L, (std::max)(0L, screenSize.cx - windowSize.cx));
+	newPosition.top = (std::clamp)(y, 0L, (std::max)(0L, screenSize.cy - windowSize.cy));
 }
 
 void window::WindowPages::createIconPage()
@@ -538,10 +530,14 @@ Bitmap* window::WindowPages::loadPhotoFromResource(HINSTANCE hInstance, int reso
 	}
 
 	// 从流中创建 Bitmap 对象
-	Bitmap* pBitmap = Bitmap::FromStream(pStream);
+	unique_ptr<Bitmap> source(Bitmap::FromStream(pStream));
+	Bitmap* result = nullptr;
+	if (source && source->GetLastStatus() == Gdiplus::Ok)
+		result = source->Clone(0, 0, static_cast<int>(source->GetWidth()),
+			static_cast<int>(source->GetHeight()), PixelFormat32bppPARGB);
+	source.reset();
 	pStream->Release();
-
-	return pBitmap;
+	return result;
 }
 
 void window::WindowPages::iconOnLButtonDown(LPARAM lParam)
@@ -599,7 +595,7 @@ void window::WindowPages::iconOnPaint(HWND hwnd)
 {
 	// 获取屏幕 DC 及创建内存 DC
 	HDC hdcScreen = GetDC(hwnd);
-	hdcMem = CreateCompatibleDC(hdcScreen);
+	if (!hdcMem) hdcMem = CreateCompatibleDC(hdcScreen);
 
 	BITMAPINFO bmi = { 0 };
 	bmi.bmiHeader.biSize = sizeof(bmi.bmiHeader);
@@ -610,8 +606,11 @@ void window::WindowPages::iconOnPaint(HWND hwnd)
 	bmi.bmiHeader.biCompression = BI_RGB;
 
 	void* pvBits = nullptr;
-	HBITMAP hBitmap = CreateDIBSection(hdcMem, &bmi, DIB_RGB_COLORS, &pvBits, NULL, 0);
-	HBITMAP hOldBitmap = (HBITMAP)SelectObject(hdcMem, hBitmap);
+	if (!iconBitmap)
+	{
+		iconBitmap = CreateDIBSection(hdcMem, &bmi, DIB_RGB_COLORS, &pvBits, NULL, 0);
+		previousBitmap = SelectObject(hdcMem, iconBitmap);
+	}
 
 	// 使用 GDI+ 绘制：从资源中加载 PNG 图像并绘制到内存 DC
 	{
@@ -643,8 +642,6 @@ void window::WindowPages::iconOnPaint(HWND hwnd)
 	UpdateLayeredWindow(hwnd, hdcScreen, &ptWnd, &iconPageSize, hdcMem, &ptSrc, 0, &blend, ULW_ALPHA);
 
 	// 清理资源
-	SelectObject(hdcMem, hOldBitmap);	// 将位图从内存DC中清出
-	DeleteObject(hBitmap);
 	ReleaseDC(hwnd, hdcScreen);
 }
 
@@ -674,8 +671,12 @@ LRESULT CALLBACK window::WindowPages::iconWP(HWND hwnd, UINT uMsg, WPARAM wParam
 		wps.iconOnLButtonUp();
 		break;
 
+	case WM_MOUSEMOVE:
+		wps.iconOnMouseMove(wParam, lParam);
+		break;
+
 	case WM_PAINT:
-		wps.iconOnPaint(hwnd);
+		ValidateRect(hwnd, nullptr);
 		break;
 
 	case WM_TIMER:
@@ -692,16 +693,8 @@ LRESULT CALLBACK window::WindowPages::iconWP(HWND hwnd, UINT uMsg, WPARAM wParam
 void window::WindowPages::createWindow(HINSTANCE hInstance)
 {
 	this->hInstance = hInstance;
-	if (ifDataExists())
-	{
-		// 数据存在就初始化数据
-		data.ini();
-
-		if (data.defaultList != L"")
-			createChoosePage();
-		else
-			glob::createSettingPage();
-	}
+	if (!data.defaultNames.empty())
+		createChoosePage();
 	else
 		glob::createSettingPage();
 }

@@ -1,4 +1,4 @@
-/* window模块的主接口 */
+﻿/* window模块的主接口 */
 export module window;
 export import :windowPages;
 export import :windowAdjuster;

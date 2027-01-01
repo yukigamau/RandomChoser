@@ -1,5 +1,6 @@
-﻿module chooseWPFun;
+﻿module;
 #include <Windows.h>
+module chooseWPFun;
 import dataread;
 import glob;
 import id;
@@ -30,11 +31,15 @@ LRESULT chooseOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case idc_stc_settingBtn:
 		if (code == BN_CLICKED)
 		{
-			data.getLists();	// createSettingPage需要用
-			glob::createSettingPage();
+			if (glob::transparencyTimerActive || glob::scrollNum != glob::scrollNumMax) break;
+			try { data.saveHistory(); }
+			catch (...) { MessageBox(hWnd, L"无法保存抽取记录。", L"点名器", MB_ICONWARNING); }
+			if (!IsWindow(hSetting)) glob::createSettingPage();
+			if (!IsWindow(hSetting)) break;
 			ShowWindow(hSetting, SW_SHOW);
 			ShowWindow(hWnd, SW_HIDE);
 			KillTimer(hWnd, idt_wait);
+			waitNum = 0;
 		}
 		break;
 
@@ -42,7 +47,7 @@ LRESULT chooseOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		switch (code)
 		{
 		case BN_CLICKED:
-			if (glob::scrollNum != glob::scrollNumMax)
+			if (glob::transparencyTimerActive || glob::scrollNum != glob::scrollNumMax)
 				break;	// 说明正在滚动，取消再次滚动
 
 			// 启动计时器，开始滚动
@@ -101,6 +106,7 @@ LRESULT chooseOnTimer(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		break;
 
 	case chooseID::idt_wait:
+		if (glob::transparencyTimerActive || glob::scrollNum != glob::scrollNumMax) break;
 		waitNum++;
 		if (waitNum != WAIT_NUM_MAX)
 			break;

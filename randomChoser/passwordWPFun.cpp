@@ -1,4 +1,4 @@
-#include <Windows.h>
+ï»¿#include <Windows.h>
 #include <commCtrl.h>
 
 import command;
@@ -25,16 +25,16 @@ using window::Follow, window::IfButton, window::WindowAdjuster;
 
 auto& password{ window::wps.password };
 
-#pragma region CommandÏûÏ¢
+#pragma region Commandæ¶ˆæ¯
 
 bool ifNeedPassword{ true };
 
-const wstring needPasswordNoOff = L"¡ğ ²»ĞèÒª";
-const wstring needPasswordNoOn = L"¡Ñ ²»ĞèÒª";
-const wstring needPasswordYesOff = L"¡ğ ĞèÒª";
-const wstring needPasswordYesOn = L"¡Ñ ĞèÒª";
+const wstring needPasswordNoOff = L"â—‹ ä¸éœ€è¦";
+const wstring needPasswordNoOn = L"âŠ™ ä¸éœ€è¦";
+const wstring needPasswordYesOff = L"â—‹ éœ€è¦";
+const wstring needPasswordYesOn = L"âŠ™ éœ€è¦";
 
-// ÃÜÂëµÄÆ¥Åä³Ì¶È
+// å¯†ç çš„åŒ¹é…ç¨‹åº¦
 Match mt;
 
 void changeNeedPasswordGroup()
@@ -53,36 +53,24 @@ void changeNeedPasswordGroup()
 		SetWindowText(hBIfNeedPasswordYes, needPasswordYesOff.c_str());
 	}
 
-	// ÉèÖÃÃÜÂë×÷ÓÃÌáÊ¾ÑÕÉ«
+	// è®¾ç½®å¯†ç ä½œç”¨æç¤ºé¢œè‰²
 	HWND hSPasswordTip{ GetDlgItem(password.getHWND(), idc_static_passwordTip) };
 	InvalidateRect(hSPasswordTip, NULL, TRUE);
 }
 
+static wstring fieldText(HWND parent, int id)
+{
+	HWND field = GetDlgItem(parent, id);
+	wstring value(GetWindowTextLength(field) + 1, 0);
+	value.resize(GetWindowText(field, value.data(), static_cast<int>(value.size())));
+	return value;
+}
+
 bool ifSetMatch(HWND hWnd)
 {
-	static auto hPasswordRe = GetDlgItem(hWnd, idc_edit_passwordRe);
-
-	auto passwordReLen = GetWindowTextLength(hPasswordRe);
-	if (!passwordReLen)
-		return mt.change(MatchDegree::none);
-
-	static auto hPassword = GetDlgItem(hWnd, idc_edit_password);
-	auto passwordLen = GetWindowTextLength(hPassword);
-	if (!passwordLen)
-		return mt.change(MatchDegree::diff);
-
-	const int maxLen = 32;	// Ó¦¸Ã´Â´ÂÓĞÓàÁË
-	wstring password;
-	password.resize(maxLen);
-	GetWindowText(hPassword, password.data(), maxLen);
-	wstring passwordRe;
-	passwordRe.resize(maxLen);
-	GetWindowText(hPasswordRe, passwordRe.data(), maxLen);
-
-	if (password == passwordRe)
-		return mt.change(MatchDegree::same);
-	else
-		return mt.change(MatchDegree::diff);
+	auto confirmation = fieldText(hWnd, idc_edit_passwordRe);
+	if (confirmation.empty()) return mt.change(MatchDegree::none);
+	return mt.change(fieldText(hWnd, idc_edit_password) == confirmation ? MatchDegree::same : MatchDegree::diff);
 }
 
 void invalidatePassword(HWND hParent)
@@ -98,50 +86,32 @@ void invalidatePassword(HWND hParent)
 #pragma region passwordOnCommand
 
 /*
-* º¯Êı£º	saveList
-* ×÷ÓÃ£º	±£´æÁĞ±í
+* å‡½æ•°ï¼š	saveList
+* ä½œç”¨ï¼š	ä¿å­˜åˆ—è¡¨
 */
-void saveList()
+bool saveList(HWND hWnd)
 {
-	auto hTitle = GetDlgItem(window::wps.listModify.getHWND(), listModifyID::idc_edit_listName);
-	auto nTitle = GetWindowTextLength(hTitle);
-	wchar_t *wtTitle = new wchar_t[nTitle + 1]();
-	GetWindowText(hTitle, wtTitle, nTitle + 1);
-	wstring wsTitle;
-	wsTitle = wtTitle;
-
-	auto hText = GetDlgItem(window::wps.listModify.getHWND(), listModifyID::idc_edit_writeName);
-	auto nText = GetWindowTextLength(hText);
-	wstring wsText;
-	wsText.resize(nText);
-	GetWindowText(hText, wsText.data(), nText + 1);
-
-	dataread::data.saveLists(wsTitle, glob::ifNewListDefault);
-
-#pragma region ±£´æÃûµ¥ÄÚÈİ
-
-	if (!ifNeedPassword)
+	auto page = window::wps.listModify.getHWND();
+	auto title = fieldText(page, listModifyID::idc_edit_listName);
+	auto text = fieldText(page, listModifyID::idc_edit_writeName);
+	auto secret = ifNeedPassword ? fieldText(hWnd, idc_edit_password) : wstring{};
+	if (ifNeedPassword && (secret.empty() || secret != fieldText(hWnd, idc_edit_passwordRe)))
 	{
-		dataread::data.saveListText(wsTitle, wsText, (std::wstring)(sqlitedefault::not_use_password));
-		return;
+		MessageBox(hWnd, L"è¯·è¾“å…¥ä¸¤æ¬¡ç›¸åŒçš„éç©ºå¯†ç ã€‚", L"æ— æ³•ä¿å­˜", MB_ICONWARNING);
+		return false;
 	}
-
-	auto hPassword = GetDlgItem(window::wps.password.getHWND(), passwordID::idc_edit_password);
-	auto nPassword = GetWindowTextLength(hPassword);
-	wstring wsPassword;
-	wsPassword.resize(nPassword);
-	GetWindowText(hPassword, wsPassword.data(), nPassword + 1);
-
-	dataread::data.saveListText(wsTitle, wsText, wsPassword);
-
-#pragma endregion
-	// ±£´æÃûµ¥ÄÚÈİ
+	try
+	{
+		if (dataread::data.createList(title, text, secret, glob::ifNewListDefault)) return true;
+		MessageBox(hWnd, L"è¯·æ£€æŸ¥åå•æ˜¯å¦ä¸ºç©ºæˆ–åç§°å·²è¢«å ç”¨ã€‚", L"æ— æ³•ä¿å­˜", MB_ICONWARNING);
+	}
+	catch (...)
+	{
+		MessageBox(hWnd, L"æ•°æ®åº“å†™å…¥å¤±è´¥ï¼Œè¯·æ£€æŸ¥æ–‡ä»¶æƒé™æˆ–ç¨åé‡è¯•ã€‚", L"æ— æ³•ä¿å­˜", MB_ICONERROR);
+	}
+	return false;
 }
 
-/*
-* º¯Êı£º	passwordOnCommand
-* ×÷ÓÃ£º	ÓÃÓÚÃÜÂëÒ³ÃæµÄ¿Ø¼şÏûÏ¢´¦Àí
-*/
 LRESULT passwordOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
 	auto id{ LOWORD(wParam) };
@@ -158,55 +128,20 @@ LRESULT passwordOnCommand(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 		break;
 
 	case idc_btn_needPasswordNo:
-		switch (msg)
-		{
-		case STN_CLICKED:
-			if (!ifNeedPassword)
-				break;
-			ifNeedPassword = false;
-			changeNeedPasswordGroup();
-			return 0;
-
-		default:
-			break;
-		}
-
 	case idc_btn_needPasswordYes:
-		switch (msg)
+		if (msg == STN_CLICKED)
 		{
-		case STN_CLICKED:
-			if (ifNeedPassword)
-				break;
-			ifNeedPassword = true;
+			ifNeedPassword = id == idc_btn_needPasswordYes;
 			changeNeedPasswordGroup();
-			return 0;
-
-		default:
-			break;
+			EnableWindow(GetDlgItem(hWnd, idc_edit_password), ifNeedPassword);
+			EnableWindow(GetDlgItem(hWnd, idc_edit_passwordRe), ifNeedPassword);
 		}
+		return 0;
 
 	case idc_btn_yes:
-		if (msg == BN_CLICKED)
-		{
-			if (mt.degree() == MatchDegree::none)
-			{
-				if (ifNeedPassword)
-				{
-					MessageBox(password.getHWND(), L"Î´ÉèÖÃÃÜÂë", L"´íÎó", MB_ICONERROR);
-					break;
-				}
-			}
-			else if (mt.degree() == MatchDegree::diff)
-			{
-				MessageBox(password.getHWND(), L"ÃÜÂë²»Í³Ò»", L"´íÎó", MB_ICONERROR);
-				break;
-			}
-
-			saveList();
-			// ±£´æÍê³ÉºóÖØÆôÓ¦ÓÃÓ¦ÓÃ¸ü¸Ä
+		if (msg == BN_CLICKED && saveList(hWnd))
 			window::restart();
-		}
-		break;
+		return 0;
 
 	case idc_edit_password:
 		[[fallthrough]];
@@ -238,7 +173,7 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	constexpr auto pBegin{ POINT(xBegin,yBegin) };
 	WindowAdjuster wa(hWnd, password.style->hFStatic, password.style->interval, pBegin);
 
-	wstring ifNeedPassword{ L"ÇëÑ¡ÔñÊÇ·ñÒªÃÜÂë£º" };
+	wstring ifNeedPassword{ L"è¯·é€‰æ‹©æ˜¯å¦è¦å¯†ç ï¼š" };
 	auto [width, height] = wa.getCtlSize(ifNeedPassword);
 	Static stcIfNeedPassword(hWnd, password.hInstance, ifNeedPassword);
 	stcIfNeedPassword.x = wa.x;
@@ -251,14 +186,14 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	wa.ctlBeside(width);
 
-	/* ÕâÀï¿ª¹Ø°´Å¥ÓÃ¡ğºÍ¡ÑÀ´´úÌæ×´Ì¬ */
+	/* è¿™é‡Œå¼€å…³æŒ‰é’®ç”¨â—‹å’ŒâŠ™æ¥ä»£æ›¿çŠ¶æ€ */
 	tie(width, height) = wa.getCtlSize(needPasswordYesOn);
 	HWND hBIfNeedPasswordYes = CreateWindow(L"STATIC", needPasswordYesOn.c_str(),
 		WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | SS_NOTIFY,
 		wa.x, wa.y, width, height, hWnd, (HMENU)idc_btn_needPasswordYes, password.hInstance, nullptr);
 	password.style->setFont(hBIfNeedPasswordYes);
 	wa.ctlBeside(width);
-	// ·ñ
+	// å¦
 	tie(width, height) = wa.getCtlSize(needPasswordNoOff);
 	HWND hBIfNeedPasswordNo = CreateWindow(L"STATIC", needPasswordNoOff.c_str(),
 		WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | SS_NOTIFY,
@@ -268,7 +203,7 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	wa.ctlNext(height);
 	wa.ctlLeft(xBegin);
 
-	wstring passwordTip{ L"Ã»ÓĞÃÜÂëµÄÃûµ¥½«×Ô¶¯ÉèÖÃÎª²»¿É¸ü¸Ä" };
+	wstring passwordTip{ L"æ²¡æœ‰å¯†ç çš„åå•å°†è‡ªåŠ¨è®¾ç½®ä¸ºä¸å¯æ›´æ”¹" };
 	tie(width, height) = wa.getCtlSize(passwordTip);
 	HWND hSPasswordTip = CreateWindow(L"STATIC", passwordTip.c_str(), WS_CHILD | WS_VISIBLE,
 		wa.x, wa.y, width, height, hWnd, (HMENU)idc_static_passwordTip, password.hInstance, nullptr);
@@ -276,11 +211,11 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	wa.ctlNext(height);
 
-#pragma region Á½¸öÃÜÂëÊäÈë
+#pragma region ä¸¤ä¸ªå¯†ç è¾“å…¥
 
-	wstring passwordText{ L"ÃÜÂë£º" };
-	wstring passwordReText{ L"È·ÈÏÃÜÂë:" };
-	// ÎªÁË¶ÔÆë£¬ÒÔ×î³¤µÄÎª×¼
+	wstring passwordText{ L"å¯†ç ï¼š" };
+	wstring passwordReText{ L"ç¡®è®¤å¯†ç :" };
+	// ä¸ºäº†å¯¹é½ï¼Œä»¥æœ€é•¿çš„ä¸ºå‡†
 	tie(width, height) = wa.getCtlSize(passwordReText);
 
 	Static stcPassword(hWnd, password.hInstance, passwordText);
@@ -304,8 +239,8 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	ePassword.id = idc_edit_password;
 	ePassword.hFont = password.style->hFStatic;
 	ePassword.addWinStyle(WinStyle::password);
-	ePassword.setSubclass(subclass::subclassEPassword);
 	ePassword.create();
+	ePassword.setSubclass(subclass::subclassEPassword);
 
 	wa.adjustMaxXChange(width);
 	wa.ctlLeft(xBegin);
@@ -335,8 +270,8 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	ePasswordRe.id = idc_edit_passwordRe;
 	ePasswordRe.hFont = password.style->hFStatic;
 	ePasswordRe.addWinStyle(WinStyle::password);
-	ePasswordRe.setSubclass(subclass::subclassEPasswordRe);
 	ePasswordRe.create();
+	ePasswordRe.setSubclass(subclass::subclassEPasswordRe);
 
 	farX += xBegin + wa.interval;
 
@@ -344,12 +279,12 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 	wa.ctlLeft(xBegin);
 	wa.ctlNext(height);
 
-	// ÖØÖÃÃÜÂëÆ¥Åä³Ì¶È
+	// é‡ç½®å¯†ç åŒ¹é…ç¨‹åº¦
 	mt.change(MatchDegree::none);
 
 #pragma endregion
 
-	wstring yes = L"È·ÈÏ";
+	wstring yes = L"ç¡®è®¤";
 	tie(width, height) = wa.getCtlSize(yes, IfButton::button);
 	Button btnYes(hWnd, password.hInstance, yes);
 	btnYes.x = wa.x;
@@ -362,7 +297,7 @@ LRESULT passwordOnCreate(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	wa.ctlBeside(width);
 
-	wstring backListModify = L"·µ»ØÃûµ¥Ò³Ãæ";
+	wstring backListModify = L"è¿”å›åå•é¡µé¢";
 	tie(width, height) = wa.getCtlSize(backListModify, IfButton::button, Follow::beside);
 	Button btnBackListModify(hWnd, password.hInstance, backListModify);
 	btnBackListModify.x = wa.x;
@@ -383,12 +318,12 @@ LRESULT passwordOnCtlColorBtn(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam
 	return (INT_PTR)password.style->buttonBkBrush();
 }
 
-#pragma region ±à¼­¿òÑÕÉ«
+#pragma region ç¼–è¾‘æ¡†é¢œè‰²
 
 LRESULT defaultColor(HDC hdc)
 {
-	SetTextColor(hdc, password.style->textColor());   // ×ÖÌåÑÕÉ«
-	SetBkColor(hdc, password.style->textBkColor());	// ±³¾°ÑÕÉ«£¬Í¬Ê±Ò²¸Ä±ä±ß¿òµÄÑÕÉ«
+	SetTextColor(hdc, password.style->textColor());   // å­—ä½“é¢œè‰²
+	SetBkColor(hdc, password.style->textBkColor());	// èƒŒæ™¯é¢œè‰²ï¼ŒåŒæ—¶ä¹Ÿæ”¹å˜è¾¹æ¡†çš„é¢œè‰²
 
 	return (INT_PTR)password.style->textBkBrush();
 }
@@ -414,14 +349,14 @@ LRESULT passwordOnCtlColorEdit(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPara
 		switch (mt.degree())
 		{
 		case MatchDegree::diff:
-			// ºìÉ«
+			// çº¢è‰²
 			return setColor(hdc, Color::grape);
 
 		case MatchDegree::none:
 			return defaultColor(hdc);
 
 		case MatchDegree::same:
-			// ÂÌÉ«
+			// ç»¿è‰²
 			return setColor(hdc, Color::jade);
 		}
 

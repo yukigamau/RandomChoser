@@ -1,4 +1,4 @@
-module;
+﻿module;
 export module id;
 
 export namespace chooseID

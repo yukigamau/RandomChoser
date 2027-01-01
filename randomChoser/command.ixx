@@ -1,4 +1,4 @@
-module;
+﻿module;
 #include <Windows.h>
 #include <cassert>
 #include <commctrl.h>
@@ -16,8 +16,8 @@ export namespace command
 
 		center = ES_CENTER,
 		left = ES_LEFT,
-		multiLine = ES_MULTILINE,
-		password = ES_PASSWORD,
+		multiLine = ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL,
+		password = ES_PASSWORD | ES_AUTOHSCROLL,
 
 		notify = SS_NOTIFY
 	};

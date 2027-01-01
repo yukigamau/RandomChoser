@@ -1,4 +1,4 @@
-#include <Windows.h>;
+﻿#include <Windows.h>
 #include <commctrl.h>
 
 #pragma comment(lib, "comctl32.lib")

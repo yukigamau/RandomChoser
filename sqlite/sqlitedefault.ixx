@@ -1,4 +1,4 @@
-export module sqlitedefault;
+﻿export module sqlitedefault;
 
 import sqlite;
 import std;

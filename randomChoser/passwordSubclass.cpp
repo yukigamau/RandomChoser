@@ -1,4 +1,4 @@
-#include <Windows.h>
+﻿#include <Windows.h>
 #include <commctrl.h>
 import id;
 import passwordSubclass;
@@ -34,14 +34,10 @@ LRESULT subclass::subclassEPassword(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM 
 
 LRESULT subclass::subclassEPasswordRe(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
 {
-	switch (uMsg)
+	if (uMsg == WM_KEYDOWN && (wParam == VK_RETURN || wParam == VK_SEPARATOR))
 	{
-	case VK_RETURN:
-		[[fallthrough]];
-	case VK_SEPARATOR:
+		SendMessage(GetParent(hWnd), WM_COMMAND, MAKEWPARAM(idc_btn_yes, BN_CLICKED), 0);
 		return 0;
-	default:
-		break;
 	}
 	return DefSubclassProc(hWnd, uMsg, wParam, lParam);
 }

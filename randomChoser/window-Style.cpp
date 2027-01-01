@@ -1,4 +1,4 @@
-#include <Windows.h>
+ï»¿#include <Windows.h>
 
 import dataread;
 import window;
@@ -20,7 +20,7 @@ void Style::dpi(double dpiSacle)
 
 void Style::getWindowStyle()
 {
-	// ÏµÍ³µÄÄ¬ÈÏÉè¶¨
+	// ç³»ç»Ÿçš„é»˜è®¤è®¾å®š
 	const DWORD dark = 0;
 
 	DWORD value = 1;
@@ -70,17 +70,17 @@ void Style::ini(DWORD styleValue)
 void Style::iniFont()
 {
 	hFStatic = CreateFont(
-		18 * dpiScale,			// ×ÖÌå¸ß¶È
+		18 * dpiScale,			// å­—ä½“é«˜åº¦
 		0, 0, 0,
-		FW_NORMAL,	// ×ÖÌå´ÖÏ¸
-		FALSE,          // ÊÇ·ñĞ±Ìå
-		FALSE,          // ÊÇ·ñÏÂ»®Ïß
-		FALSE,          // ÊÇ·ñÉ¾³ıÏß
-		DEFAULT_CHARSET,// ×Ö·û¼¯
-		OUT_DEFAULT_PRECIS,   // Êä³ö¾«¶È
-		CLIP_DEFAULT_PRECIS,  // ²Ã¼ô¾«¶È
-		CLEARTYPE_QUALITY,      // Êä³öÖÊÁ¿
-		DEFAULT_PITCH | FF_SWISS,	// ×ÖÌå¼ä¾àºÍ¼Ò×å
+		FW_NORMAL,	// å­—ä½“ç²—ç»†
+		FALSE,          // æ˜¯å¦æ–œä½“
+		FALSE,          // æ˜¯å¦ä¸‹åˆ’çº¿
+		FALSE,          // æ˜¯å¦åˆ é™¤çº¿
+		DEFAULT_CHARSET,// å­—ç¬¦é›†
+		OUT_DEFAULT_PRECIS,   // è¾“å‡ºç²¾åº¦
+		CLIP_DEFAULT_PRECIS,  // è£å‰ªç²¾åº¦
+		CLEARTYPE_QUALITY,      // è¾“å‡ºè´¨é‡
+		DEFAULT_PITCH | FF_SWISS,	// å­—ä½“é—´è·å’Œå®¶æ—
 		data.fontName.c_str()
 	);
 }
@@ -93,7 +93,10 @@ HBRUSH Style::buttonBkBrush()
 HBRUSH Style::textBkBrush()
 {
 	if (color == dark)
-		return CreateSolidBrush(RGB(30, 30, 30));
+	{
+		static HBRUSH background = CreateSolidBrush(RGB(30, 30, 30));
+		return background;
+	}
 	else
 		return (HBRUSH)(COLOR_WINDOW + 1);
 }

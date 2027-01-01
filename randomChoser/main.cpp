@@ -1,4 +1,5 @@
-#include <Windows.h>;
+﻿#include <Windows.h>
+import dataread;
 
 import std;
 import window;
@@ -13,14 +14,25 @@ int WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPS
 	// 启用GDI+
 	Gdi gdi;
 
+	try
+	{
+		dataread::data.ini();
+	}
+	catch (const std::exception&)
+	{
+		MessageBox(nullptr, L"无法读取 database.db，请检查文件及目录权限。", L"点名器", MB_ICONERROR);
+		return 1;
+	}
 	wps.ini(hInstance);
 	wps.createWindow(hInstance);
 
 	// 消息循环
 	MSG msg = {};
-	while (GetMessage(&msg, nullptr, 0, 0))
+	int status;
+	while ((status = GetMessage(&msg, nullptr, 0, 0)) > 0)
 	{
 		TranslateMessage(&msg);
 		DispatchMessage(&msg);
 	}
+	return status < 0 ? 1 : static_cast<int>(msg.wParam);
 }

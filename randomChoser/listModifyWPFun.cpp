@@ -60,32 +60,14 @@ void backSettingPage(HWND hSetting, HWND hCur)
 	ShowWindow(hSetting, SW_SHOW);
 }
 
-auto getWindowText(HWND hWnd)
--> wstring
-{
-	auto len = GetWindowTextLength(hWnd);
-	wstring text;
-	text.resize(len + 1);
-	GetWindowText(hWnd, text.data(), len + 1);
-	return text;
-}
-
-// 检查是否重名
-auto checkListName(HWND hWnd)
-{
-	auto text{ getWindowText(hWnd) };
-	for (const auto& t : data.lists)
-		if (t == text)
-			return false;
-
-	return true;
-}
-
 auto openPasswordPage(HWND hWnd)
 {
-	if (!checkListName(hWnd))
+	HWND field = GetDlgItem(hWnd, idc_edit_listName);
+	wstring title(GetWindowTextLength(field) + 1, 0);
+	title.resize(GetWindowText(field, title.data(), static_cast<int>(title.size())));
+	if (!data.canCreate(title))
 	{
-		MessageBox(hWnd, L"存在重名的名单", L"糟糕", MB_ICONERROR);
+		MessageBox(hWnd, L"名单名不能重复、包含空白、使用 lists 或 defaultList，也不能以 last 或 left 结尾。", L"名单名称无效", MB_ICONERROR);
 		return 0;
 	}
 

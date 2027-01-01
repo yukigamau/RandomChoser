@@ -1,18 +1,19 @@
-module glob;
+ï»¿module;
 #include <Windows.h>
+module glob;
 #include "resource.h"
 import window;
 using window::WindowPages, window::wps;
 
 void glob::createSettingPage()
 {
-	// ×¢²á´°¿ÚÀà
-	const wchar_t *className = L"ÉèÖÃÒ³Ãæ";
+	// æ³¨å†Œçª—å£ç±»
+	const wchar_t *className = L"è®¾ç½®é¡µé¢";
 	WNDCLASS wc = {};
 	wc.hbrBackground = wps.style.textBkBrush();
-	wc.lpfnWndProc = WindowPages::settingWP; // ÉèÖÃ´°¿Ú¹ı³Ìº¯Êı
+	wc.lpfnWndProc = WindowPages::settingWP; // è®¾ç½®çª—å£è¿‡ç¨‹å‡½æ•°
 	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-	wc.hInstance = GetModuleHandle(nullptr); // »ñÈ¡ÊµÀı¾ä±ú
+	wc.hInstance = GetModuleHandle(nullptr); // è·å–å®ä¾‹å¥æŸ„
 	wc.hIcon = LoadIcon(wc.hInstance, MAKEINTRESOURCE(IDI_ICON1));
 	wc.lpszClassName = className;
 	wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -20,27 +21,27 @@ void glob::createSettingPage()
 	if (!RegisterClass(&wc))
 	{
 		DWORD err = GetLastError();
-		if (err != ERROR_CLASS_ALREADY_EXISTS) // ¿ÉÒÔºöÂÔÒÑ´æÔÚ
+		if (err != ERROR_CLASS_ALREADY_EXISTS) // å¯ä»¥å¿½ç•¥å·²å­˜åœ¨
 		{
 			MessageBox(nullptr, L"RegisterClass failed!", L"Error", MB_ICONERROR);
 			return;
 		}
 	}
 
-	LPCWSTR lpWindowName = L"µãÃûÆ÷ÉèÖÃ";
-	// ´´½¨´°¿Ú
+	LPCWSTR lpWindowName = L"ç‚¹åå™¨è®¾ç½®";
+	// åˆ›å»ºçª—å£
 	wps.hSetting = CreateWindow(
 		className, lpWindowName,
 		WS_OVERLAPPEDWINDOW,
-		// µÈ´´½¨¿Ø¼şÖ®ºó¸ù¾İ¿Ø¼şµ÷Õû´°¿Ú´óĞ¡ºÍÎ»ÖÃ
+		// ç­‰åˆ›å»ºæ§ä»¶ä¹‹åæ ¹æ®æ§ä»¶è°ƒæ•´çª—å£å¤§å°å’Œä½ç½®
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		CW_USEDEFAULT, CW_USEDEFAULT,
 		nullptr, nullptr,
-		wc.hInstance,	// ÊµÀı¾ä±ú
-		nullptr			// ¸½¼ÓÊı¾İ
+		wc.hInstance,	// å®ä¾‹å¥æŸ„
+		nullptr			// é™„åŠ æ•°æ®
 	);
 
 	ShowWindow(wps.hSetting, SW_SHOW);
-	SetForegroundWindow(wps.hSetting);	// °Ñ´°¿ÚÏÔÊ¾µ½×îÇ°Ãæ
+	SetForegroundWindow(wps.hSetting);	// æŠŠçª—å£æ˜¾ç¤ºåˆ°æœ€å‰é¢
 	UpdateWindow(wps.hSetting);
 }
